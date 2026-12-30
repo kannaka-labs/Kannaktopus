@@ -18,8 +18,17 @@ export interface RememberInput {
     modality?: KannakaModality;
     tags?: string[];
 }
-/** argv (after the binary) for `kannaka remember`. */
-export declare function buildRememberArgs({ content, importance, modality, tags }: RememberInput): string[];
+/**
+ * What an older kannaka answers to `--stdin`. The flag goes before `neighbors`:
+ * behind it, that kannaka would look for the flag itself.
+ */
+export declare const TOO_OLD_REPLY: RegExp;
+export declare const TOO_OLD = "the installed kannaka is too old to take text on standard input (no --stdin), and the text is not put on its command line instead; update kannaka";
+/**
+ * argv (after the binary) for `kannaka remember`. The content itself goes to its
+ * standard input: a command line is readable by every account on the host.
+ */
+export declare function buildRememberArgs({ importance, modality, tags }: Omit<RememberInput, "content">): string[];
 export type XiMetricsResult = {
     status: 200 | 502;
     body: Record<string, unknown>;

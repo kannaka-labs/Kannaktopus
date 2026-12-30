@@ -71,29 +71,32 @@ const j = (v) => JSON.stringify(v);
 
 // 1. tags: one comma-joined --tags, never --tag
 {
-  const a = buildRememberArgs({ content: "hello", tags: ["neuro", "waves"] });
-  check("tags become one --tags a,b", j(a) === j(["remember", "hello", "--tags", "neuro,waves"]), j(a));
+  const a = buildRememberArgs({ tags: ["neuro", "waves"] });
+  check("tags become one --tags a,b", j(a) === j(["remember", "--stdin", "--tags", "neuro,waves"]), j(a));
   check("no per-tag --tag flag", !a.includes("--tag"), j(a));
   check("--tags appears exactly once", a.filter((x) => x === "--tags").length === 1, j(a));
 }
 {
-  const a = buildRememberArgs({ content: "x", tags: [" a ", "", "b"] });
-  check("blank tags dropped and trimmed", j(a) === j(["remember", "x", "--tags", "a,b"]), j(a));
-  const none = buildRememberArgs({ content: "x", tags: [] });
-  check("empty tag list adds no flag", j(none) === j(["remember", "x"]), j(none));
+  const a = buildRememberArgs({ tags: [" a ", "", "b"] });
+  check("blank tags dropped and trimmed", j(a) === j(["remember", "--stdin", "--tags", "a,b"]), j(a));
+  const none = buildRememberArgs({ tags: [] });
+  check("empty tag list adds no flag", j(none) === j(["remember", "--stdin"]), j(none));
 }
+
+// The content is given on standard input, whatever the options.
+check("the content is not an argument", j(buildRememberArgs({ content: "plumkettle", importance: 1 })) === j(["remember", "--stdin", "--importance", "1"]), "");
 
 // 2. modality is --modality, not --category
 {
-  const a = buildRememberArgs({ content: "c", importance: 0.8, modality: "audio" });
-  check("modality passed as --modality", j(a) === j(["remember", "c", "--importance", "0.8", "--modality", "audio"]), j(a));
+  const a = buildRememberArgs({ importance: 0.8, modality: "audio" });
+  check("modality passed as --modality", j(a) === j(["remember", "--stdin", "--importance", "0.8", "--modality", "audio"]), j(a));
   check("modality never sent as --category", !a.includes("--category"), j(a));
 }
 
 // 3. every flag emitted is one `kannaka remember` parses
 {
-  const known = new Set(["--importance", "--category", "--modality", "--tags", "--effective", "--observed", "--expires", "--substrate", "--nats-url"]);
-  const a = buildRememberArgs({ content: "c", importance: 0.1, modality: "mixed", tags: ["t"] });
+  const known = new Set(["--stdin", "--importance", "--category", "--modality", "--tags", "--effective", "--observed", "--expires", "--substrate", "--nats-url"]);
+  const a = buildRememberArgs({ importance: 0.1, modality: "mixed", tags: ["t"] });
   const unknown = a.filter((x) => x.startsWith("--") && !known.has(x));
   check("no flag the CLI would reject (exit 2)", unknown.length === 0, j(unknown));
 }

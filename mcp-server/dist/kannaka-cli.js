@@ -11,9 +11,18 @@
  * name here is not a degraded write — it is no write at all.
  */
 export const KANNAKA_MODALITIES = ["audio", "visual", "semantic", "network", "mixed"];
-/** argv (after the binary) for `kannaka remember`. */
-export function buildRememberArgs({ content, importance, modality, tags }) {
-    const args = ["remember", content];
+/**
+ * What an older kannaka answers to `--stdin`. The flag goes before `neighbors`:
+ * behind it, that kannaka would look for the flag itself.
+ */
+export const TOO_OLD_REPLY = /unknown flag: --stdin|unexpected argument '--stdin/;
+export const TOO_OLD = "the installed kannaka is too old to take text on standard input (no --stdin), and the text is not put on its command line instead; update kannaka";
+/**
+ * argv (after the binary) for `kannaka remember`. The content itself goes to its
+ * standard input: a command line is readable by every account on the host.
+ */
+export function buildRememberArgs({ importance, modality, tags }) {
+    const args = ["remember", "--stdin"];
     if (importance !== undefined) {
         args.push("--importance", importance.toString());
     }
