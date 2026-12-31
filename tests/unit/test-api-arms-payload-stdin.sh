@@ -74,6 +74,24 @@ else
     pass "no curl call passes the payload as an argument"
 fi
 
+# --- the API key is on no command line, and still arrives -------------------
+curl() {
+    printf '%s\n' "$*" >> "$TMP/argv"
+    [[ "$1" == -H && "$2" == @* ]] && cat "${2#@}" > "$TMP/header"
+    cat > "$TMP/body"; printf '%s' '{}'; printf '200'
+}
+OPENROUTER_API_KEY=made-up-key-1 PERPLEXITY_API_KEY=made-up-key-2
+for call in "1 openrouter_execute_model m hi" "1 openrouter_execute ''" "2 perplexity_execute sonar hi"; do
+    rm -f "$TMP/argv" "$TMP/header" "$TMP/body"
+    printf 'hi' | eval "${call#* }" >/dev/null 2>&1
+    if [[ -s "$TMP/argv" && -s "$TMP/body" ]] && ! grep -q made-up "$TMP/argv" \
+        && [[ "$(cat "$TMP/header" 2>/dev/null)" == "Authorization: Bearer made-up-key-${call%% *}" ]]; then
+        pass "${call#* }: the key reaches curl off the command line"
+    else
+        fail "${call#* }: the key reaches curl off the command line" "$(cat "$TMP/argv" 2>/dev/null)"
+    fi
+done
+
 # --- #165: failure handling and no double-unescape -------------------------
 curl() { cat >/dev/null; return 7; }
 rc=0; out=$(perplexity_execute sonar "hi" 2>/dev/null) || rc=$?

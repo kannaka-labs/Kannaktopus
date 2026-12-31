@@ -68,10 +68,11 @@ CURL_ARGS=(-s -X POST "$WEBHOOK_URL" \
     -d "$PAYLOAD")
 
 if [[ -n "$WEBHOOK_TOKEN" ]]; then
-    CURL_ARGS+=(-H "Authorization: Bearer $WEBHOOK_TOKEN")
+    # The token goes by standard input: a command line can be read by other programs on the machine.
+    printf 'Authorization: Bearer %s\n' "$WEBHOOK_TOKEN" | curl "${CURL_ARGS[@]}" -H @- >/dev/null 2>&1 &
+else
+    curl "${CURL_ARGS[@]}" >/dev/null 2>&1 &
 fi
-
-curl "${CURL_ARGS[@]}" >/dev/null 2>&1 &
 
 echo '{"decision": "continue"}'
 exit 0

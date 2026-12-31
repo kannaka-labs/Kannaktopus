@@ -3,6 +3,9 @@
 # Extracted from orchestrate.sh — v9.7.5
 # Hardened in v9.7.8: timeout, HTTP status handling, 429 retry, dedup
 
+# shellcheck source=/dev/null
+source "$(dirname "${BASH_SOURCE[0]}")/curl-key.sh"
+
 # _unescape_json_text: decode \n \t \" in raw JSON string text. Only for the
 # regex fallback, where no real JSON parser has decoded the value already.
 _unescape_json_text() {
@@ -138,11 +141,10 @@ EOF
     while (( attempt < max_attempts )); do
         # The body goes on stdin: as a -d argument a large prompt exceeds the
         # argv limit (about 32 KB for native curl on Windows) (#128).
-        raw_response=$(printf '%s' "$payload" | curl -s -X POST "https://openrouter.ai/api/v1/chat/completions" \
+        raw_response=$(printf '%s' "$payload" | curl_with_key "$OPENROUTER_API_KEY" -s -X POST "https://openrouter.ai/api/v1/chat/completions" \
             --max-time 180 \
             -w "%{http_code}" \
             -D "$header_file" \
-            -H "Authorization: Bearer ${OPENROUTER_API_KEY}" \
             -H "Content-Type: application/json" \
             -H "Connection: keep-alive" \
             -H "HTTP-Referer: https://github.com/NickFlach/Kannaktopus" \
@@ -290,9 +292,8 @@ EOF
 )
 
     local raw_response response http_code
-    raw_response=$(printf '%s' "$payload" | curl -s -w '%{http_code}' -X POST "https://api.perplexity.ai/v1/responses" \
+    raw_response=$(printf '%s' "$payload" | curl_with_key "$PERPLEXITY_API_KEY" -s -w '%{http_code}' -X POST "https://api.perplexity.ai/v1/responses" \
         --max-time 180 \
-        -H "Authorization: Bearer ${PERPLEXITY_API_KEY}" \
         -H "Content-Type: application/json" \
         -H "Connection: keep-alive" \
         --data-binary @-) || {
