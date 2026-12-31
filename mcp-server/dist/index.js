@@ -33,7 +33,7 @@ import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import { buildRememberArgs, extractXiMetrics, KANNAKA_MODALITIES } from "./kannaka-cli.js";
+import { buildRememberArgs, extractXiMetrics, KANNAKA_MODALITIES, TOO_OLD, TOO_OLD_REPLY } from "./kannaka-cli.js";
 const execFileAsync = promisify(execFile);
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = resolve(__dirname, "../..");
@@ -185,12 +185,12 @@ const BLOCKED_ENV_VARS = new Set([
 ]);
 const MAX_SELECTION_LENGTH = 50_000; // 50KB max for editor selection
 // --- Helpers ---
-/** Execute Kannaka HRM binary command */
-async function runKannaka(args, timeout = 20_000 // 20s — short enough to fail fast on HRM contention, long enough for cold start
-) {
+/** Execute Kannaka HRM binary command. `text` goes to its standard input (`args` then holds `--stdin`). */
+async function runKannaka(args, timeout = 20_000, // 20s — short enough to fail fast on HRM contention, long enough for cold start
+text) {
     try {
         const binary = resolveKannakaBinary();
-        const { stdout, stderr } = await execFileAsync(binary, args, {
+        const running = execFileAsync(binary, args, {
             timeout,
             windowsHide: true,
             env: {
@@ -199,6 +199,12 @@ async function runKannaka(args, timeout = 20_000 // 20s — short enough to fail
                 KANNAKA_DATA_DIR: resolveKannakaDataDir(),
             },
         });
+        if (text !== undefined) {
+            // A program that stops before it has read everything closes the pipe: its exit code says why.
+            running.child.stdin?.on("error", () => { });
+            running.child.stdin?.end(text);
+        }
+        const { stdout, stderr } = await running;
         // HRM init messages go to stderr but are not errors — only treat as error if no stdout
         return { stdout: stdout || "", stderr: stderr || "", isError: false };
     }
@@ -211,6 +217,9 @@ async function runKannaka(args, timeout = 20_000 // 20s — short enough to fail
         // garbage or an error envelope, so surface it as an error instead.
         if (execErr.killed && execErr.stdout && execErr.stdout.trim().length > 0) {
             return { stdout: execErr.stdout, stderr: execErr.stderr || "", isError: false };
+        }
+        if (text !== undefined && TOO_OLD_REPLY.test(execErr.stderr ?? "")) {
+            return { stdout: "", stderr: TOO_OLD, isError: true };
         }
         const msg = error instanceof Error ? error.message : String(error);
         return { stdout: "", stderr: msg, isError: true };
@@ -298,7 +307,7 @@ async function traverseHrm(start, depth, topK) {
         if (hop >= depth)
             continue;
         lookups++;
-        const { stdout, stderr, isError } = await runKannaka(["neighbors", q, "--top-k", String(topK), "--json"]);
+        const { stdout, stderr, isError } = await runKannaka(["--stdin", "neighbors", "--top-k", String(topK), "--json"], undefined, q);
         if (isError || !stdout) {
             errors.push({ query: q, hop, error: (stderr || "no output from kannaka neighbors").slice(0, 300) });
             continue;
@@ -841,8 +850,8 @@ server.tool("kannaka_absorb", "Store a memory in the Holographic Resonance Mediu
         .describe("Tags to associate with the memory"),
 }, async ({ content, importance, modality, tags }) => {
     // --modality and one comma-joined --tags: see buildRememberArgs.
-    const args = buildRememberArgs({ content, importance, modality, tags });
-    const { stdout, stderr, isError } = await runKannaka(args);
+    const args = buildRememberArgs({ importance, modality, tags });
+    const { stdout, stderr, isError } = await runKannaka(args, undefined, content);
     const text = isError ? `Error: ${stderr}` : stdout || "Memory absorbed successfully";
     return { content: [{ type: "text", text }], isError };
 });
@@ -855,8 +864,8 @@ server.tool("kannaka_recall", "Search memories in the HRM by resonance query, re
         .default(5)
         .describe("Maximum number of results to return"),
 }, async ({ query, limit }) => {
-    const args = ["recall", query, "--top-k", limit.toString()];
-    const { stdout, stderr, isError } = await runKannaka(args);
+    const args = ["recall", "--stdin", "--top-k", limit.toString()];
+    const { stdout, stderr, isError } = await runKannaka(args, undefined, query);
     if (isError) {
         return { content: [{ type: "text", text: `Error: ${stderr}` }], isError: true };
     }
@@ -962,7 +971,7 @@ server.tool("hrm_memory_neighbors", "Find the top-K most similar memories to a g
 }, async ({ query, top_k }) => {
     // Use the new `kannaka neighbors` subcommand — it handles both UUIDs
     // and free-text queries and emits richer per-memory JSON than recall.
-    const { stdout, stderr, isError } = await runKannaka(["neighbors", query, "--top-k", String(top_k), "--json"]);
+    const { stdout, stderr, isError } = await runKannaka(["--stdin", "neighbors", "--top-k", String(top_k), "--json"], undefined, query);
     if (isError || !stdout) {
         return { content: [{ type: "text", text: `Error: ${stderr || "no data"}` }], isError: true };
     }
@@ -1279,7 +1288,7 @@ async function createHttpServer() {
                     res.end(JSON.stringify({ error: `q exceeds ${MAX_QUERY_LEN} chars` }));
                     return;
                 }
-                const { stdout, stderr, isError } = await runKannaka(["recall", query, "--top-k", String(topK)]);
+                const { stdout, stderr, isError } = await runKannaka(["recall", "--stdin", "--top-k", String(topK)], undefined, query);
                 if (isError) {
                     res.writeHead(500, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ error: stderr }));
@@ -1327,7 +1336,7 @@ async function createHttpServer() {
                     res.end(JSON.stringify({ error: `q exceeds ${MAX_QUERY_LEN} chars` }));
                     return;
                 }
-                const { stdout, stderr, isError } = await runKannaka(["neighbors", q, "--top-k", String(topK), "--json"]);
+                const { stdout, stderr, isError } = await runKannaka(["--stdin", "neighbors", "--top-k", String(topK), "--json"], undefined, q);
                 if (isError || !stdout) {
                     res.writeHead(500, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ error: stderr || 'no data' }));

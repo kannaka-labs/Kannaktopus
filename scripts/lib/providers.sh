@@ -7,6 +7,9 @@
 # Source-safe: no main execution block.
 # ═══════════════════════════════════════════════════════════════════════════════
 
+# shellcheck source=/dev/null
+source "$(dirname "${BASH_SOURCE[0]}")/curl-key.sh"
+
 # Version comparison utility
 version_compare() {
     local version1="$1"
@@ -744,8 +747,7 @@ EOF
 )
 
     local response
-    response=$(printf '%s' "$payload" | curl -s -X POST "https://openrouter.ai/api/v1/chat/completions" \
-        -H "Authorization: Bearer ${OPENROUTER_API_KEY}" \
+    response=$(printf '%s' "$payload" | curl_with_key "$OPENROUTER_API_KEY" -s -X POST "https://openrouter.ai/api/v1/chat/completions" \
         -H "Content-Type: application/json" \
         -H "Connection: keep-alive" \
         -H "HTTP-Referer: https://github.com/NickFlach/Kannaktopus" \

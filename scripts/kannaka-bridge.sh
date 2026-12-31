@@ -83,6 +83,22 @@ kannaka_exec() {
     fi
 }
 
+# kannaka_exec for a command that takes somebody's words: they go in on standard
+# input, not on the command line, which every account on the host can read.
+# Usage: kannaka_exec_text "text" [args...]   (args hold --stdin)
+# A kannaka too old for it does nothing; that is said, not passed over in silence.
+kannaka_exec_text() {
+    local text="$1" said="" rc=0
+    shift
+    { said=$( { printf '%s' "$text" | KANNAKA_DEBUG=1 kannaka_exec "$@" >&3; } 2>&1 ) || rc=$?; } 3>&1
+    if [[ "$said" == *"unknown flag: --stdin"* ]]; then
+        echo "[kannaka-bridge] the installed kannaka is too old to take text on standard input (no --stdin); nothing was stored or searched. Update kannaka." >&2
+    elif [[ -n "${KANNAKA_DEBUG:-}" && -n "$said" ]]; then
+        echo "$said" >&2
+    fi
+    return "$rc"
+}
+
 # Search HRM for memories by resonance query
 # Usage: kannaka_recall "query" [limit]
 # Outputs: Search results or empty string on failure
@@ -90,7 +106,7 @@ kannaka_recall() {
     local query="$1"
     local limit="${2:-5}"
     
-    kannaka_exec recall "$query" --top-k "$limit"
+    kannaka_exec_text "$query" recall --stdin --top-k "$limit"
 }
 
 # Store a memory in HRM
@@ -103,7 +119,7 @@ kannaka_absorb() {
     # calls; `shift 3` failed on them and aborted the function under `set -e`.
     local tags=("${@:4}")
 
-    local args=("remember" "$text" "--importance" "$importance" "--category" "$category")
+    local args=("remember" "--stdin" "--importance" "$importance" "--category" "$category")
 
     # The CLI takes one comma-joined --tags; repeated --tag is rejected outright
     # (exit 2), which silently dropped the whole write.
@@ -113,7 +129,7 @@ kannaka_absorb() {
         args+=("--tags" "$joined")
     fi
 
-    kannaka_exec "${args[@]}"
+    kannaka_exec_text "$text" "${args[@]}"
 }
 
 # Get HRM status/consciousness metrics

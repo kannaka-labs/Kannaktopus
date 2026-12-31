@@ -101,13 +101,33 @@ rm -f "$TMP_ROOT/stub.log"
 run_bridge "$EMPTY_HOME" "$PATH_BIN:$SYS_PATH" absorb "text here" 0.7 coding "project:x" "workflow:y" >/dev/null 2>&1 || true
 if [[ -f "$TMP_ROOT/stub.log" ]]; then
     argv=$(tr '\n' ' ' < "$TMP_ROOT/stub.log")
-    if [[ "$argv" == "remember text here --importance 0.7 --category coding --tags project:x,workflow:y " ]]; then
+    if [[ "$argv" == "remember --stdin --importance 0.7 --category coding --tags project:x,workflow:y " ]]; then
         pass "bridge absorb passes one --tags a,b"
     else
         fail "bridge absorb passes one --tags a,b" "argv: $argv"
     fi
 else
     fail "bridge absorb passes one --tags a,b" "stub was not called"
+fi
+
+# 3e. the words go in on standard input; a kannaka too old for it is said to be
+cat > "$TMP_ROOT/words-stub" <<'STUB'
+#!/usr/bin/env bash
+if [[ -n "${STUB_OLD:-}" ]]; then echo "$1: unknown flag: --stdin" >&2; exit 2; fi
+echo "args: $* given: $(cat)"
+STUB
+chmod +x "$TMP_ROOT/words-stub"
+out=$(KANNAKA_BIN="$TMP_ROOT/words-stub" bash "$PROJECT_ROOT/scripts/kannaka-bridge.sh" recall "plumkettle quay" 3 2>&1) || true
+if [[ "$out" == "args: recall --stdin --top-k 3 given: plumkettle quay" ]]; then
+    pass "bridge recall gives the query on standard input"
+else
+    fail "bridge recall gives the query on standard input" "$out"
+fi
+out=$(STUB_OLD=1 KANNAKA_BIN="$TMP_ROOT/words-stub" bash "$PROJECT_ROOT/scripts/kannaka-bridge.sh" absorb "plumkettle quay" 2>&1) || true
+if [[ "$out" == *"too old"* && "$out" != *plumkettle* ]]; then
+    pass "bridge says plainly that kannaka is too old, without the words"
+else
+    fail "bridge says plainly that kannaka is too old, without the words" "$out"
 fi
 
 # --- 4. hooks call a NON-executable bridge -----------------------------------

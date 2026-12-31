@@ -218,7 +218,7 @@ if [[ -f "$KANNAKA_BRIDGE" && -f "$SESSION_FILE" ]] && command -v jq &>/dev/null
         fi
         
         # Absorb into HRM with project and workflow tags
-        bash "$KANNAKA_BRIDGE" absorb "$MEMORY_CONTENT" "$IMPORTANCE" "coding" "project:${PROJECT_NAME}" "workflow:${SESSION_WORKFLOW}" 2>/dev/null || true
+        bash "$KANNAKA_BRIDGE" absorb "$MEMORY_CONTENT" "$IMPORTANCE" "coding" "project:${PROJECT_NAME}" "workflow:${SESSION_WORKFLOW}" || true
         
         echo "[Kannaktopus] Session absorbed into HRM (importance: ${IMPORTANCE})"
     fi
